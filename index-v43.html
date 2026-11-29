@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<title>KUKİ PLAYER | Vestel 4.3</title>
-<link rel="stylesheet" href="./vestel-v43.css" id="kuki-v41-css">
+<title>KUKİ PLAYER | Vestel 4.4</title>
+<link rel="stylesheet" href="./vestel-v44.css" id="kuki-v41-css">
 <script>
 /* Fresh CSS even on older REGAL / OMI cached browsers. */
-(function(){var css=document.getElementById('kuki-v41-css');css.href='./vestel-v43.css?fresh='+new Date().getTime();})();
+(function(){var css=document.getElementById('kuki-v41-css');css.href='./vestel-v44.css?fresh='+new Date().getTime();})();
 </script>
 </head>
 <body>
@@ -40,20 +40,21 @@
  <p class="pair-disclaimer">KUKİ PLAYER is a media player only. It does not sell, provide or distribute third-party streaming content.</p>
  </div>
 </section>
+<section class="screen" id="loading"><div class="load-shell"><div class="load-logo"><div class="load-ring"></div><img src="./kuki-original-v43.webp" alt=""></div><h1>KUKİ PLAYER</h1><div class="load-row"><div class="load-item"><span class="load-state" id="load-live">…</span><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2226%22%20height%3D%2221%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M9%2029h14M16%2025v4M13%2010l9%205-9%205z%22%2F%3E%3C%2Fsvg%3E" alt=""><span>Canlı TV</span><span class="load-bar"><i id="bar-live"></i></span></div><div class="load-item"><span class="load-state" id="load-movies">…</span><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012h26v16H3zM3%2012l-1-6%2026-5%201%206zM9%205l4%205m5-7%204%205%22%2F%3E%3C%2Fsvg%3E" alt=""><span>Filmler</span><span class="load-bar"><i id="bar-movies"></i></span></div><div class="load-item"><span class="load-state" id="load-series">…</span><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2226%22%20height%3D%2226%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M9%203v26M23%203v26M3%2010h6M3%2022h6M23%2010h6M23%2022h6M13%2011l7%205-7%205z%22%2F%3E%3C%2Fsvg%3E" alt=""><span>Diziler</span><span class="load-bar"><i id="bar-series"></i></span></div></div><p id="load-message">İçerikler hazırlanıyor...</p><button id="load-retry" class="action nav hidden">Tekrar dene</button></div></section>
 <section class="screen" id="home">
- <header><div class="brand"><img class="brand-logo" src="./kuki-original-v43.webp" alt="">KUKİ <span>PLAYER</span></div><div class="home-header-right"><span id="demo-badge" class="hidden">DEMO</span><button type="button" class="nav" id="home-refresh" aria-label="Restart application">↻</button><span id="clock">--:--</span></div></header>
+ <header><div class="brand"><img class="brand-logo" src="./kuki-original-v43.webp" alt="">KUKİ <span>PLAYER</span></div><div class="home-header-right"><span id="demo-badge" class="hidden">DEMO</span><button type="button" class="nav" id="home-refresh" aria-label="Restart application"><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M27%2011a12%2012%200%200%200-22%203M27%203v8h-8M5%2021a12%2012%200%200%200%2022-3M5%2029v-8h8%22%2F%3E%3C%2Fsvg%3E" alt=""></button><span id="clock">--:--</span></div></header>
  <div class="hero">
  <div id="hero-art-frame"><img id="hero-art" alt=""></div>
  <div class="hero-text"><div id="hero-badge">VİZYONDAKİ FİLMLER</div><h1 id="hero-head"></h1></div>
- <div id="hero-posters"></div><div id="hero-dots"></div>
+
  </div>
  <div class="tiles">
-  <button class="tile nav" type="button" data-go="live"><span class="tile-symbol">▣</span> CANLI TV</button>
-  <button class="tile nav" type="button" data-go="movies"><span class="tile-symbol">▤</span> FİLMLER</button>
-  <button class="tile nav" type="button" data-go="series"><span class="tile-symbol">▥</span> DİZİLER</button>
-  <button class="tile nav" type="button" data-go="settings"><span class="tile-symbol">⚙</span> AYARLAR</button>
+  <button class="tile nav" type="button" data-go="live"><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2226%22%20height%3D%2221%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M9%2029h14M16%2025v4M13%2010l9%205-9%205z%22%2F%3E%3C%2Fsvg%3E" alt=""> CANLI TV</button>
+  <button class="tile nav" type="button" data-go="movies"><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012h26v16H3zM3%2012l-1-6%2026-5%201%206zM9%205l4%205m5-7%204%205%22%2F%3E%3C%2Fsvg%3E" alt=""> FİLMLER</button>
+  <button class="tile nav" type="button" data-go="series"><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%223%22%20y%3D%223%22%20width%3D%2226%22%20height%3D%2226%22%20rx%3D%222%22%2F%3E%3Cpath%20d%3D%22M9%203v26M23%203v26M3%2010h6M3%2022h6M23%2010h6M23%2022h6M13%2011l7%205-7%205z%22%2F%3E%3C%2Fsvg%3E" alt=""> DİZİLER</button>
+  <button class="tile nav" type="button" data-go="settings"><img class="menu-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%225%22%2F%3E%3Cpath%20d%3D%22M12%203h8l1%204%204%202%204%201v8l-4%202-2%204-1%204h-8l-2-4-4-2-4-1v-8l4-2%202-4z%22%2F%3E%3C%2Fsvg%3E" alt=""> AYARLAR</button>
  </div>
- <div class="bottom"><span>KUKİ PLAYER • Vestel / Foxxum • V4.3</span><span id="account-summary" class="right"></span></div>
+ <div class="bottom"><span>KUKİ PLAYER • Vestel / Foxxum • V4.4</span><span id="account-summary" class="right"></span></div>
 </section>
 <section class="screen" id="live">
  <div class="topbar"><button class="back nav" data-go="home">← Menü</button><h1>Canlı TV</h1><span class="top-note" id="live-total">Kanallar</span></div>
@@ -91,39 +92,22 @@
   <div id="detail-episodes"></div>
  </div>
 </section>
-<section class="screen" id="play-screen">
- <video id="movie-video" preload="none" playsinline></video>
- <div id="play-hint">KUKİ PLAYER • Video yükleniyor...</div>
- <div id="play-transport">
-  <div class="play-progress-line">
-   <span id="play-time">00:00 / --:--</span>
-   <input id="play-progress" class="nav" type="range" min="0" max="1000" value="0" step="1" aria-label="Video süre çizgisi">
-  </div>
-  <div class="play-control-buttons">
-   <button class="play-control nav" id="play-rewind" type="button" aria-label="10 saniye geri">◀◀ <small>10 sn</small></button>
-   <button class="play-control nav" id="play-toggle" type="button" aria-label="Oynat duraklat">❚❚ <small>DURAKLAT</small></button>
-   <button class="play-control nav" id="play-forward" type="button" aria-label="10 saniye ileri">▶▶ <small>10 sn</small></button>
-   <button class="play-control nav" id="play-audio" type="button">♫ <small>SES DİLİ</small></button>
-   <button class="play-control nav" id="play-subtitle" type="button">▤ <small>ALTYAZI</small></button>
-   <button class="play-control nav" id="play-stop" type="button">↩ <small>GERİ</small></button>
-  </div>
-  <div id="play-track-options" class="hidden">
-   <h3 id="play-track-heading">Ses Dili</h3>
-   <div id="play-track-list"></div>
-  </div>
- </div>
-</section>
+<section class="screen" id="play-screen"><video id="movie-video" preload="none" playsinline></video>
+<div id="play-top"><button class="nav" id="play-stop"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M20%205L9%2016l11%2011%22%2F%3E%3C%2Fsvg%3E" alt=""></button><span id="play-title"></span></div>
+<div id="play-transport"><div class="play-control-buttons"><div class="play-content"><img id="play-poster" alt=""><span id="play-content-title"></span></div><button class="play-control nav" id="play-previous" type="button" aria-label="Previous"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M7%205v22M25%206L10%2016l15%2010z%22%20fill%3D%22white%22%2F%3E%3C%2Fsvg%3E" alt=""></button><button class="play-control nav" id="play-rewind" type="button" aria-label="10 seconds back"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6%204v8h8M6%2012a11%2011%200%201%201%201%2014%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2222%22%20font-size%3D%2211%22%20fill%3D%22white%22%20stroke%3D%22none%22%20text-anchor%3D%22middle%22%3E10%3C%2Ftext%3E%3C%2Fsvg%3E" alt=""></button><button class="play-control nav" id="play-toggle" type="button" aria-label="Play / pause"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%229%22%20y%3D%226%22%20width%3D%225%22%20height%3D%2220%22%20rx%3D%221%22%20fill%3D%22white%22%2F%3E%3Crect%20x%3D%2219%22%20y%3D%226%22%20width%3D%225%22%20height%3D%2220%22%20rx%3D%221%22%20fill%3D%22white%22%2F%3E%3C%2Fsvg%3E" alt=""></button><button class="play-control nav" id="play-forward" type="button" aria-label="10 seconds forward"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M26%204v8h-8M26%2012a11%2011%200%201%200-1%2014%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2222%22%20font-size%3D%2211%22%20fill%3D%22white%22%20stroke%3D%22none%22%20text-anchor%3D%22middle%22%3E10%3C%2Ftext%3E%3C%2Fsvg%3E" alt=""></button><button class="play-control nav" id="play-next" type="button" aria-label="Next"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M25%205v22M7%206l15%2010L7%2026z%22%20fill%3D%22white%22%2F%3E%3C%2Fsvg%3E" alt=""></button><button class="play-control nav" id="play-subtitle" type="button" aria-label="Altyazı"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%205h26v18H17l-7%205v-5H3zM9%2013h2m4%200h2m4%200h2%22%2F%3E%3C%2Fsvg%3E" alt=""><small>Altyazı</small></button><button class="play-control nav" id="play-audio" type="button" aria-label="Ses Dili"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%2019v-5a11%2011%200%200%201%2022%200v5M5%2017h6v10H5zm16%200h6v10h-6z%22%2F%3E%3C%2Fsvg%3E" alt=""><small>Ses Dili</small></button><button class="play-control nav" id="play-settings" type="button" aria-label="Ayarlar"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%225%22%2F%3E%3Cpath%20d%3D%22M12%203h8l1%204%204%202%204%201v8l-4%202-2%204-1%204h-8l-2-4-4-2-4-1v-8l4-2%202-4z%22%2F%3E%3C%2Fsvg%3E" alt=""><small>Ayarlar</small></button><button class="play-control nav" id="play-full" type="button" aria-label="Full screen"><img class="p-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2032%2032%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012V3h9M20%203h9v9M29%2020v9h-9M12%2029H3v-9%22%2F%3E%3C%2Fsvg%3E" alt=""></button></div>
+<div class="play-progress-line"><span id="play-time">00:00 / --:--</span><input id="play-progress" class="nav" type="range" min="0" max="1000" value="0" step="1" aria-label="Progress"></div><div id="play-hint">Yükleniyor...</div><div id="play-track-options" class="hidden"><h3 id="play-track-heading">Ses Dili</h3><div id="play-track-list"></div></div></div></section>
 <section class="screen" id="settings">
  <div class="topbar"><button class="back nav" data-go="home">← Menü</button><h1>Ayarlar</h1></div>
  <div class="setting-grid">
   <button type="button" class="setting nav" id="setting-pin">Ebeveyn Kontrolü <small id="parent-label">Açık</small></button>
-  <button type="button" class="setting nav" id="setting-lang">Uygulama Dili <small>Türkçe</small></button>
+  <button type="button" class="setting nav" id="setting-lang">Uygulama Dili <small id="lang-label">English</small></button>
   <button type="button" class="setting nav" id="setting-player">Oynatıcı Motoru <small>HTML5 / HLS</small></button>
-  <button type="button" class="setting nav" id="setting-sub">Altyazı <small>Otomatik</small></button>
-  <button type="button" class="setting nav" id="setting-refresh">Listeyi Yenile <small>Uygulama + İçerikler</small></button>
-  <button type="button" class="setting nav" id="setting-exit">Hesaptan Çıkış <small>Yeni Eşleştirme</small></button>
+  <button type="button" class="setting nav" id="setting-sub">Altyazı Dili <small id="subtitle-label">Otomatik</small></button>
+  <button type="button" class="setting nav" id="setting-style">Altyazı Ayarları</button>
+  <button type="button" class="setting nav" id="setting-refresh">Listeyi Yenile </button>
+  <button type="button" class="setting nav" id="setting-exit">Hesaptan Çıkış </button>
  </div>
- <p id="settings-tip">Vestel MB230 oynatıcı özellikleri cihazın HTML5 desteğiyle sınırlıdır.</p>
+ <p id="settings-tip"></p>
 </section>
 
 <div id="pin-dialog" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pin-heading">
@@ -159,9 +143,9 @@
   <p id="exit-feedback" aria-live="polite"></p>
  </div>
 </div>
-<div id="toast" role="status"></div>
+<div id="options44" class="hidden" role="dialog"><div class="options-card"><h2 id="options-title"></h2><div id="options-items"></div><div id="sub-preview" class="hidden">This is a subtitle preview.</div><button id="options-close" class="action">Geri</button></div></div><style id="cue-style"></style><div id="toast" role="status"></div>
 <script>
 /* Keep this HTML address stable; cache-bust application code after updates. */
-(function(){var script=document.createElement('script');script.src='./vestel-v43.js?fresh='+new Date().getTime();document.body.appendChild(script);})();
+(function(){var script=document.createElement('script');script.src='./vestel-v44.js?fresh='+new Date().getTime();document.body.appendChild(script);})();
 </script>
 </body></html>
