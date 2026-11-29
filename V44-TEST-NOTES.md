@@ -1,2 +1,2 @@
-# V4.4 stable URL
-index-v43.html remains the TV address. Old assets kept. Implements the 13 draft areas. Loading and player recreated from screenshots; Android source not imported. Main UI four languages, legacy messages may need further localization. Inline SVG, scrollbar, seek, subtitles, demo and actual TV remain untested. No backend changes.
+# V4.4
+Stable index-v43.html URL. PNG menu/control icons, revised full-screen catalog loader, single hero, list focus/batches, per-code consent, resume, Android-reference controls, settings/PIN/languages/subtitles. Pure-function mock tests: language choice, legal consent key, history account/demo isolation, expiry, PNG and removal of old catalog notifications. JS syntax and ID checks passed. Physical TV, subtitle styles, performance and live streams not verified. Android exact source was not imported; reference screenshots reproduced. Some legacy system messages remain untranslated. No backend or other projects changed.
