@@ -284,3 +284,5 @@ header{height:70px;padding:13px 40px;display:-webkit-box;display:flex;-webkit-bo
 #settings .setting small{margin-top:1.2vh;font-size:1.65vw;color:#eee1f4;font-weight:400}
 #settings .setting:focus{background:linear-gradient(140deg,#ca04e8,#7b0ba2 65%,#bc11e8)!important;border-color:#fff!important;box-shadow:0 0 20px #ed32ff!important}
 #settings-tip{display:none}
+
+#settings .setting-grid .setting{height:47%;margin-bottom:1.1%}#detail-series-browser #detail-season-tabs{box-sizing:border-box}#detail-series-browser #detail-episodes{box-sizing:border-box}
