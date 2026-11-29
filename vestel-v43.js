@@ -1,0 +1,1190 @@
+/* KUKİ PLAYER Foxxum V4.2: protected device registration and manual code rotation. */
+(function (window,document) {
+'use strict';
+var API='https://jelkfpfpqaialuwhelhd.supabase.co/functions/v1/kuki-device-api';
+var STORE='kuki_foxxum_device_identity_v1', LEGAL='kuki_foxxum_legal_v1';
+var IDB_NAME='kuki_foxxum_identity_v1', IDB_STORE='identity', idChecked=false, attempted=false, repaired=false, deletedOnServer=false;
+var screen='legal', device=null, authorized=false, busy=false, playerHls=null, playerTs=null, currentLive=null;
+var server='',username='',password='', dataLoaded=false, loading=false, overlayTimer=null;
+var lists={live:[],movies:[],series:[]},cats={live:[],movies:[],series:[]};
+var choice={live:'all',movies:'all',series:'all'}, lastType='movies',selected=null,episode=null;
+var favorites={},cache={},liveFullscreen=false;
+var exitDialogOpen=false,exitBeforeFocus=null,exitBusy=false;
+var remoteBackAt=0,remoteBackGuard=false;
+var heroMovies=[],heroIndex=0,heroTimer=null,demoMode=false,sessionGeneration=0,accountExpiry='',repairAt=0;
+var playerHideTimer=null,trackPanelOpen=false,seriesEpisodes=null,chosenSeason='';
+var pinDialogOpen=false,pinValue='',pinSuccess=null,pinPreviousFocus=null;
+var adultUnlocked={live:'',movies:'',series:''},vodScrubActive=false,vodScrubTime=0; 
+function el(id){return document.getElementById(id);}
+function say(id,s){if(el(id))el(id).textContent=String(s||'');}
+function save(k,v){try{window.localStorage.setItem(k,v);return true;}catch(e){return false;}}
+function read(k){try{return window.localStorage.getItem(k)||'';}catch(e){return '';}}
+function del(k){try{window.localStorage.removeItem(k);}catch(e){}}
+function escapeText(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function validDevice(x){return !!(x&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x.device_id||'')&&/^[0-9a-f]{64}$/i.test(x.device_token||''));}
+function loadDevice(){
+ var v=null,raw=read(STORE);
+ if(!raw){try{raw=window.sessionStorage.getItem(STORE)||'';}catch(e){}}
+ try{v=JSON.parse(raw);}catch(e){}
+ return validDevice(v)?v:null;
+}
+function localStoreOK(){
+ var k='kuki_foxxum_store_probe_v1';
+ try{window.localStorage.setItem(k,'1');var ok=window.localStorage.getItem(k)==='1';window.localStorage.removeItem(k);return ok;}catch(e){return false;}
+}
+function idb(op,value,cb){
+ var db=null,req,done=false,timeout;
+ function finish(result){
+  if(done)return;done=true;if(timeout)clearTimeout(timeout);
+  if(db)try{db.close();}catch(e){}
+  cb(result);
+ }
+ if(!window.indexedDB){cb(op==='read'?null:false);return;}
+ try{
+  req=window.indexedDB.open(IDB_NAME,1);
+  timeout=setTimeout(function(){finish(op==='read'?null:false);},2700);
+  req.onupgradeneeded=function(){
+   try{if(!req.result.objectStoreNames.contains(IDB_STORE))req.result.createObjectStore(IDB_STORE);}catch(e){}
+  };
+  req.onerror=function(){finish(op==='read'?null:false);};
+  req.onblocked=function(){finish(op==='read'?null:false);};
+  req.onsuccess=function(){
+   if(done){try{req.result.close();}catch(e){}return;}
+   db=req.result;
+   try{
+    var tx=db.transaction([IDB_STORE],op==='read'?'readonly':'readwrite');
+    var r=op==='read'?tx.objectStore(IDB_STORE).get('current'):tx.objectStore(IDB_STORE).put(value,op==='probe'?'probe':'current');
+    if(op==='read')r.onsuccess=function(){finish(validDevice(r.result)?r.result:null);};
+    else tx.oncomplete=function(){finish(true);};
+    r.onerror=function(){finish(op==='read'?null:false);};
+    tx.onabort=function(){finish(op==='read'?null:false);};
+   }catch(e){finish(op==='read'?null:false);}
+  };
+ }catch(e){finish(op==='read'?null:false);}
+}
+function persistIdentity(value,cb){
+ var raw=JSON.stringify(value),local=save(STORE,raw)&&read(STORE)===raw;
+ try{window.sessionStorage.setItem(STORE,raw);}catch(e){}
+ idb('write',value,function(ok){cb(local||ok);});
+}
+function rememberDevice(cb){
+ if(!device)device=loadDevice();
+ if(device){persistIdentity(device,function(){cb();});return;}
+ idb('read',null,function(value){
+  if(value){device=value;var raw=JSON.stringify(value);save(STORE,raw);try{window.sessionStorage.setItem(STORE,raw);}catch(e){}}
+  cb();
+ });
+}
+function storageAvailable(cb){
+ if(localStoreOK()){cb(true);return;}
+ idb('probe','1',function(ok){cb(ok);});
+}
+function forgetIdentity(cb){
+ del(STORE);try{window.sessionStorage.removeItem(STORE);}catch(e){}
+ idb('write',null,function(){cb();});
+}
+function legalCookieAccepted(){
+ try{return /(?:^|;\s*)kuki_foxxum_legal_v1=1(?:;|$)/.test(document.cookie||'');}
+ catch(e){return false;}
+}
+function rememberLegal(){
+ save(LEGAL,'1');
+ try{document.cookie='kuki_foxxum_legal_v1=1; expires=Fri, 31 Dec 2037 23:59:59 GMT; path=/; SameSite=Lax';}catch(e){}
+ if(device&&validDevice(device)){
+  device.legal_accepted_v4=true;
+  save(STORE,JSON.stringify(device));
+ }
+}
+function acceptedLegal(){
+ if(read(LEGAL)==='1'||legalCookieAccepted())return true;
+ if(device&&device.legal_accepted_v4===true)return true;
+ // An already-paired TV has previously passed through the legal acceptance
+ // screen in our deployed V4.x flow. Keep its identity and avoid prompting
+ // on each Web App Tester launch if only the legal flag was lost.
+ return !!(device&&validDevice(device));
+}
+function toast(msg){var node=el('toast');node.textContent=msg;node.style.display='block';if(overlayTimer)clearTimeout(overlayTimer);overlayTimer=setTimeout(function(){node.style.display='none';},5500);}
+function activeButtons(){var all=el(screen).querySelectorAll('.nav'),out=[],i;for(i=0;i<all.length;i++)if(!all[i].disabled&&all[i].offsetWidth>0)out.push(all[i]);return out;}
+function focusFirst(){var buttons=activeButtons();if(buttons.length){try{buttons[0].focus();}catch(e){}}}
+function enterLiveFullscreen(){
+ if(screen!=='live'||!currentLive||liveFullscreen)return;
+ liveFullscreen=true;
+ el('live').className+=' fullscreen';
+}
+function focusPlayingLiveChannel(){
+ if(screen!=='live'||!currentLive)return;
+ var nodes=el('live-list').querySelectorAll('button[data-stream-id]'),i,
+     id=itemID('live',currentLive);
+ for(i=0;i<nodes.length;i++){
+  if(nodes[i].getAttribute('data-stream-id')===id){
+   try{nodes[i].focus();nodes[i].scrollIntoView(false);}catch(e){}
+   break;
+  }
+ }
+}
+function exitLiveFullscreen(){
+ if(!liveFullscreen)return;
+ liveFullscreen=false;
+ el('live').className=el('live').className.replace(/\s*fullscreen\b/g,'');
+ focusPlayingLiveChannel();
+}
+function switchTo(id){
+ if(!el(id))return;
+ var changed=screen!==id;
+ exitLiveFullscreen();
+ if(screen==='live'&&id!=='live')currentLive=null;
+ stopVideo();
+ var all=document.querySelectorAll('.screen'),i;
+ for(i=0;i<all.length;i++)all[i].className=all[i].className.replace(/\s*active\b/g,'');
+ el(id).className+=' active';screen=id;
+ if(id==='home'){resetAdultView();tickClock();updateHero();updateAccountSummary();}
+ // The REGAL browser may perform a native Back outside the JS key handler.
+ // Keep a same-origin same-document history stop for each page transition.
+ if(changed&&id!=='legal')guardBrowserHistory();
+ setTimeout(function(){if(screen==='home'){var t=el('home').querySelector('.tile');if(t)t.focus();}else focusFirst();},20);
+}
+function directional(key){
+ var current=document.activeElement,all=activeButtons(),idx=all.indexOf?all.indexOf(current):Array.prototype.indexOf.call(all,current);
+ if(!all.length)return;
+ if(idx<0){all[0].focus();return;}
+ var x=current.getBoundingClientRect(), cx=(x.left+x.right)/2,cy=(x.top+x.bottom)/2, best=null,score=1e15,i;
+ for(i=0;i<all.length;i++){
+   if(all[i]===current)continue;
+   var rect=all[i].getBoundingClientRect(), dx=(rect.left+rect.right)/2-cx,dy=(rect.top+rect.bottom)/2-cy;
+   var aligned=(key===37&&dx< -10)||(key===39&&dx>10)||(key===38&&dy< -10)||(key===40&&dy>10);
+   if(!aligned)continue;
+   var horizontal=key===37||key===39;
+   var main=horizontal?Math.abs(dx):Math.abs(dy),other=horizontal?Math.abs(dy):Math.abs(dx);
+   var points=main+other*2.3;
+   if(points<score){score=points;best=all[i];}
+ }
+ if(!best){best=all[(idx+(key===37||key===38?-1:1)+all.length)%all.length];}
+ try{best.focus();if(best.scrollIntoView)best.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){}
+}
+function setClock(){var d=new Date(),hh=d.getHours(),mm=d.getMinutes();say('clock',(hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm);}
+function tickClock(){setClock();}
+function stopVideo(){
+ var vids=[el('live-video'),el('movie-video')],i;
+ if(playerHls){try{playerHls.destroy();}catch(e){}playerHls=null;}
+ if(playerTs){try{playerTs.destroy();}catch(e){}playerTs=null;}
+ for(i=0;i<vids.length;i++)if(vids[i]){try{vids[i].pause();vids[i].removeAttribute('src');vids[i].load();}catch(e){}}
+}
+function requestJSON(url,payload,callback){
+ var xhr,done=false,tid;
+ function finish(err,data){if(done)return;done=true;if(tid)clearTimeout(tid);callback(err,data);}
+ try{
+  xhr=new XMLHttpRequest();xhr.open(payload?'POST':'GET',url,true);try{xhr.timeout=14000;}catch(e){}
+  if(payload)xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onload=function(){var dat=null,s=xhr.status||0;
+    try{dat=JSON.parse(xhr.responseText||'{}');}catch(e){return finish('Sunucu yanıtı okunamadı (HTTP '+s+').');}
+    if(s<200||s>=300)return finish(dat.message||('HTTP '+s),dat);finish(null,dat);
+  };
+  xhr.onreadystatechange=function(){if(xhr.readyState===4)setTimeout(function(){if(!done&&xhr.status)xhr.onload();},180);};
+  xhr.onerror=function(){finish('Ağ erişimi reddedildi. HTTPS/CORS ayarlarını kontrol edin.');};
+  xhr.ontimeout=function(){finish('Sunucu yanıtı zaman aşımına uğradı.');};
+  tid=setTimeout(function(){if(!done){try{xhr.abort();}catch(e){}finish('Sunucudan zamanında yanıt alınamadı.');}},16000);
+  xhr.send(payload?JSON.stringify(payload):null);
+ }catch(e){finish('TV tarayıcısı bağlantıyı başlatamadı.');}
+}
+function foxxumMetadata(){
+ var values={}, ua='';
+ try{ua=String((window.navigator&&window.navigator.userAgent)||'');}catch(e){}
+ // Only report explicitly declared OS versions; OMI browser version is not the OS.
+ var os=ua.match(/\b(?:FoxxumOS|VestelOS|Linux)[\s\/]+([0-9]+(?:\.[0-9]+){1,3})\b/i);
+ if(os)values.os_version=String(os[0]).slice(0,60);
+ // Do not infer a model year from browser or firmware release numbers.
+ var year=ua.match(/\b(?:model[_-]?year|tv[_-]?year)[\s:=\/]+(20(?:1[7-9]|2[0-9]))\b/i);
+ if(year)values.model_year=parseInt(year[1],10);
+ return values;
+}
+function deviceCall(action,extra,cb){
+ var b={action:action,platform:'vestel_foxxum',app_version:'foxxum-v4.3'},k,m=foxxumMetadata();
+ for(k in m)if(Object.prototype.hasOwnProperty.call(m,k))b[k]=m[k];
+ for(k in extra)if(Object.prototype.hasOwnProperty.call(extra,k))b[k]=extra[k];
+ requestJSON(API,b,function(error,data){
+  if(!error&&(!data||data.success!==true))error=(data&&data.message)||'Cihaz API yanıtı geçersiz.';
+  cb(error,data||{});
+ });
+}
+function clearSession(){
+ sessionGeneration++;authorized=false;demoMode=false;server='';username='';password='';accountExpiry='';loading=false;dataLoaded=false;
+ lists={live:[],movies:[],series:[]};cats={live:[],movies:[],series:[]};
+ choice={live:'all',movies:'all',series:'all'};cache={};selected=null;episode=null;currentLive=null;
+ if(heroTimer){clearInterval(heroTimer);heroTimer=null;}heroMovies=[];heroIndex=0;
+ try{window.sessionStorage.removeItem('kuki_foxxum_demo_v43');}catch(e){}
+}
+function updateAccountSummary(){
+ el('demo-badge').className=demoMode?'':'hidden';
+ say('account-summary',demoMode?'':(authorized?'Username: '+username+'  |  Expiry date: '+(accountExpiry||'—'):''));
+}
+function expiryText(info){
+ var raw=info&&info.exp_date;
+ if(raw===null||raw==='0'||raw===0)return 'Unlimited';
+ if(!raw||!isFinite(Number(raw))||Number(raw)<=0)return '—';
+ var d=new Date(Number(raw)*1000);if(isNaN(d.getTime()))return '—';
+ return ('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.'+d.getFullYear();
+}
+function activeAccount(d){
+ clearSession();
+ authorized=true;server=String(d.server_url).replace(/\/+$/,'');username=String(d.account_username);password=String(d.account_password);
+ var gen=sessionGeneration;
+ say('pair-status','Device activated. Opening app...');
+ switchTo('home');fetchCatalog();
+ requestJSON(apiBase(),null,function(err,r){if(gen!==sessionGeneration||!authorized||demoMode)return;accountExpiry=err?'—':expiryText(r&&r.user_info);updateAccountSummary();});
+}
+function pairingFinish(){busy=false;el('pair-retry').disabled=false;}
+function repairDeleted(){
+ if(Date.now()-repairAt<15000){say('pair-code','------');say('pair-status','Waiting to register device again...');return;}
+ repairAt=Date.now();busy=true;el('pair-retry').disabled=true;
+ say('pair-code','------');say('pair-status','Device record removed. Requesting a new code...');
+ forgetIdentity(function(){device=null;deletedOnServer=false;attempted=false;repaired=false;pairingFinish();if(screen==='pair')beginPair();});
+}
+function newPairingCode(){
+ if(busy||!validDevice(device)||screen!=='pair')return;
+ busy=true;el('pair-retry').disabled=true;
+ say('pair-code','------');say('pair-status','Requesting a new code...');
+ deviceCall('reset_pairing',{device_id:device.device_id,device_token:device.device_token},function(err,d){
+  pairingFinish();
+  if(err){if(d.code==='DEVICE_DELETED'||err.indexOf('Cihaz kaydı silinmiş')>=0){repairDeleted();return;}say('pair-status','Could not renew code. Retrying...');return;}
+  if(!/^[0-9]{6}$/.test(String(d.activation_code||''))){say('pair-status','Invalid code from server.');return;}
+  device.activation_code=String(d.activation_code);
+  persistIdentity(device,function(ok){if(screen==='pair'){say('pair-code',device.activation_code);say('pair-status',ok?'Waiting for activation...':'Device storage could not save the code.');}});
+ });
+}
+function beginPair(){
+ if(busy||screen!=='pair'||demoMode)return;
+ busy=true;el('pair-retry').disabled=true;say('pair-status','Checking device...');
+ if(!idChecked){idChecked=true;rememberDevice(function(){pairingFinish();beginPair();});return;}
+ if(!device)device=loadDevice();
+ if(device){
+  deviceCall('check_activation',{device_id:device.device_id,device_token:device.device_token},function(err,d){
+   pairingFinish();if(screen!=='pair'||demoMode)return;
+   if(err){
+    if(d.code==='DEVICE_DELETED'||err.indexOf('Cihaz kaydı silinmiş')>=0){repairDeleted();return;}
+    say('pair-status','Connection or verification failed. Retrying...');return;
+   }
+   deletedOnServer=false;
+   if(d.activation==='active'&&d.server_url&&d.account_username&&d.account_password){activeAccount(d);return;}
+   if(!/^[0-9]{6}$/.test(String(d.activation_code||''))){
+    say('pair-code','------');
+    if(d.activation==='pending'){if(!repaired){repaired=true;newPairingCode();}else say('pair-status','Waiting for a valid code. Use RELOAD to retry.');}
+    else say('pair-status','Waiting for device activation...');
+    return;
+   }
+   repaired=false;device.activation_code=String(d.activation_code);
+   if(!device.savedCode||device.savedCode!==device.activation_code){device.savedCode=device.activation_code;persistIdentity(device,function(){});}
+   say('pair-code',device.activation_code);say('pair-status','Waiting for activation...');
+  });return;
+ }
+ if(attempted){pairingFinish();say('pair-status','Registration incomplete. Press RELOAD to retry.');return;}
+ attempted=true;
+ storageAvailable(function(ok){
+  if(!ok){pairingFinish();attempted=false;say('pair-status','Persistent TV storage is unavailable.');return;}
+  deviceCall('register_device',{},function(err,d){
+   if(err){pairingFinish();say('pair-status','Registration failed. Press RELOAD to retry.');return;}
+   var value={device_id:String(d.device_id||''),device_token:String(d.device_token||''),activation_code:String(d.activation_code||'')};
+   if(!validDevice(value)||!/^[0-9]{6}$/.test(value.activation_code)){pairingFinish();say('pair-status','Invalid registration response.');return;}
+   device=value;device.savedCode=value.activation_code;
+   persistIdentity(device,function(saved){pairingFinish();if(screen==='pair'&&!demoMode){say('pair-code',device.activation_code);say('pair-status',saved?'Waiting for activation...':'Device storage could not save the code.');}});
+  });
+ });
+}
+function enterDemo(){
+ if(busy){toast('Please wait for the device check.');return;}
+ clearSession();demoMode=true;authorized=true;dataLoaded=true;
+ try{window.sessionStorage.setItem('kuki_foxxum_demo_v43','1');}catch(e){}
+ var base='https://storage.googleapis.com/gtv-videos-bucket/sample/';
+ var titles=['Big Buck Bunny','Elephants Dream','Sintel','Tears of Steel'],files=['BigBuckBunny','ElephantsDream','Sintel','TearsOfSteel'],i;
+ cats.live=[{category_id:'demo-live',category_name:'Demo test streams'}];
+ cats.movies=[{category_id:'demo-movies',category_name:'Vizyondaki Filmler'}];
+ cats.series=[{category_id:'demo-series',category_name:'Demo series'}];
+ for(i=0;i<files.length;i++){lists.movies.push({stream_id:'demo-movie-'+i,category_id:'demo-movies',name:titles[i],stream_icon:base+'images/'+files[i]+'.jpg',demo_url:base+files[i]+'.mp4',plot:'Open movie by Blender Studio.'});}
+ lists.live=[{stream_id:'demo-live-1',category_id:'demo-live',name:'HLS Test Stream',demo_url:'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8'},{stream_id:'demo-live-2',category_id:'demo-live',name:'Video Test Stream',demo_url:base+'BigBuckBunny.mp4'}];
+ lists.series=[{series_id:'demo-series-1',category_id:'demo-series',name:'Open Movie Collection',cover:base+'images/Sintel.jpg',plot:'Open movie playback test collection.'}];
+ drawAll();initHeroSlider();switchTo('home');
+}
+function leaveDemo(){
+ clearSession();switchTo('pair');if(device&&device.activation_code)say('pair-code',device.activation_code);beginPair();
+}
+
+function apiBase(){return server+'/player_api.php?username='+encodeURIComponent(username)+'&password='+encodeURIComponent(password);}
+function xtream(action,extra,cb){if(demoMode){if(action==='get_series_info'){var eps=[],i;for(i=0;i<lists.movies.length;i++)eps.push({id:'demo-ep-'+i,title:lists.movies[i].name,episode_num:i+1,demo_url:lists.movies[i].demo_url});cb(null,{episodes:{'1':eps}});}else cb(null,{info:{plot:'Open movie playback test.'}});return;}requestJSON(apiBase()+'&action='+encodeURIComponent(action)+(extra||''),null,cb);}
+function fetchCatalog(){
+ if(!authorized||loading)return;
+ var generation=sessionGeneration;loading=true;dataLoaded=false;toast('Kategoriler ve içerikler getiriliyor...');
+ var types=['get_live_categories','get_live_streams','get_vod_categories','get_vod_streams','get_series_categories','get_series'],values=[],pending=types.length,failed=0;
+ function done(){pending--;if(pending||generation!==sessionGeneration)return;loading=false;dataLoaded=true;
+  cats.live=Array.isArray(values[0])?values[0]:[];lists.live=Array.isArray(values[1])?values[1]:[];
+  cats.movies=Array.isArray(values[2])?values[2]:[];lists.movies=Array.isArray(values[3])?values[3]:[];
+  cats.series=Array.isArray(values[4])?values[4]:[];lists.series=Array.isArray(values[5])?values[5]:[];
+  drawAll();initHeroSlider();updateHero();
+  if(failed)toast('Bazı listeler getirilemedi ('+failed+'/6). Sunucu HTTPS/CORS veya hesap bilgilerini kontrol edin.');
+  else toast('İçerikler hazır: '+lists.live.length+' kanal, '+lists.movies.length+' film, '+lists.series.length+' dizi.');
+ }
+ for(var i=0;i<types.length;i++){(function(j){xtream(types[j],'',function(err,dat){if(err){failed++;values[j]=[];}else values[j]=dat;done();});})(i);}
+}
+function catID(obj){return String(obj.category_id==null?'':obj.category_id);}
+function itemID(type,x){return String(type==='series'?x.series_id:x.stream_id);}
+function titleOf(x){return String(x.name||x.title||'İsimsiz');}
+function favKey(type){return 'kuki_vestel_favorites_'+type+'_v1';}
+function getFav(type){var raw=read(favKey(type)),arr;try{arr=JSON.parse(raw);}catch(e){}return Array.isArray(arr)?arr:[];}
+function hasFav(type,x){return getFav(type).indexOf(itemID(type,x))!==-1;}
+function toggleFav(type,x){var f=getFav(type),id=itemID(type,x),i=f.indexOf(id);if(i>=0)f.splice(i,1);else f.push(id);save(favKey(type),JSON.stringify(f));toast(i>=0?'Favorilerden çıkarıldı.':'Favorilere eklendi.');drawType(type);}
+function safeImage(src){var s=String(src||'');return /^https?:\/\//i.test(s)?s:'';}
+function emptyList(node,msg){node.innerHTML='';var d=document.createElement('div');d.className='empty';d.textContent=msg;node.appendChild(d);}
+function makeButton(label,cls,onClick){var b=document.createElement('button');b.type='button';b.className=cls+' nav';b.textContent=label;b.onclick=onClick;return b;}
+
+/* Protected folders stay hidden in TUMU/search/favorites until the PIN is
+   entered for the chosen folder. Lock is ON by default. */
+function parentActive(){return read('kuki_vestel_parental_v1')!=='off';}
+function isAdultCategoryName(name){
+ var s=String(name||'').toLowerCase().replace(/\u0307/g,'').replace(/ı/g,'i');
+ return /(?:xxx|porn|erotik|erotic|adult|yetişkin|yetiskin|cinsel|18\s*(?:\+|yaş|yas|plus)|\+\s*18)/i.test(s);
+}
+function adultCategory(type,id){
+ var list=cats[type]||[],i;
+ for(i=0;i<list.length;i++){
+  if(catID(list[i])===String(id)&&isAdultCategoryName(list[i].category_name))return list[i];
+ }
+ return null;
+}
+function adultItem(type,item){
+ return !!(item&&adultCategory(type,item.category_id==null?'':item.category_id));
+}
+function adultAuthorized(type,item){
+ if(!parentActive()||!adultItem(type,item))return true;
+ var id=String(item.category_id==null?'':item.category_id);
+ return choice[type]===id&&adultUnlocked[type]===id;
+}
+function pinIndicators(){
+ var s='',i;
+ for(i=0;i<4;i++)s+=(i?' ':'')+(i<pinValue.length?'●':'○');
+ say('pin-indicators',s);
+}
+function openPinPrompt(description,onSuccess){
+ pinValue='';pinSuccess=onSuccess;pinDialogOpen=true;
+ pinPreviousFocus=document.activeElement;
+ say('pin-description',description||'4 haneli ebeveyn PIN kodunu girin.');
+ say('pin-feedback','4 haneli PIN giriniz.');
+ pinIndicators();
+ el('pin-dialog').className='';
+ setTimeout(function(){
+  if(pinDialogOpen){
+   var zero=el('pin-dialog').querySelector('[data-pin-digit="0"]');
+   if(zero)try{zero.focus();}catch(e){}
+  }
+ },25);
+}
+function closePinPrompt(){
+ if(!pinDialogOpen)return;
+ pinDialogOpen=false;pinValue='';
+ pinSuccess=null;el('pin-dialog').className='hidden';
+ if(pinPreviousFocus&&pinPreviousFocus.focus)try{pinPreviousFocus.focus();}catch(e){}
+ pinPreviousFocus=null;
+}
+function inputPinDigit(digit){
+ if(!pinDialogOpen||!/^[0-9]$/.test(String(digit)))return;
+ pinValue+=String(digit);
+ pinIndicators();
+ if(pinValue.length!==4)return;
+ if(pinValue==='0000'){
+  var callback=pinSuccess;
+  closePinPrompt();
+  if(typeof callback==='function')callback();
+ }else{
+  pinValue='';
+  pinIndicators();
+  say('pin-feedback','Yanlış PIN. Tekrar deneyin.');
+ }
+}
+function deletePinDigit(){
+ if(!pinDialogOpen)return;
+ pinValue=pinValue.substring(0,Math.max(0,pinValue.length-1));
+ pinIndicators();
+ say('pin-feedback','4 haneli PIN giriniz.');
+}
+function movePinFocus(key){
+ var nodes=el('pin-dialog').querySelectorAll('button.pin-key'),i,idx=-1,n;
+ for(i=0;i<nodes.length;i++)if(nodes[i]===document.activeElement){idx=i;break;}
+ if(idx<0)idx=9;
+ var row=Math.floor(idx/3),col=idx%3;
+ if(key===37)col=Math.max(0,col-1);
+ if(key===39)col=Math.min(2,col+1);
+ if(key===38)row=Math.max(0,row-1);
+ if(key===40)row=Math.min(3,row+1);
+ n=nodes[row*3+col];
+ if(n)try{n.focus();}catch(e){}
+}
+function selectCategory(type,id){
+ id=String(id);
+ var adult=adultCategory(type,id);
+ if(adult&&parentActive()){
+  openPinPrompt('Yetişkin kategorisi: '+String(adult.category_name||'')+' — PIN girin.',function(){
+   adultUnlocked[type]=id;choice[type]=id;drawType(type);
+  });
+  return;
+ }
+ adultUnlocked[type]='';choice[type]=id;drawType(type);
+}
+function resetAdultView(){
+ var names=['live','movies','series'],i,t;
+ for(i=0;i<names.length;i++){
+  t=names[i];adultUnlocked[t]='';
+  if(parentActive()&&adultCategory(t,choice[t]))choice[t]='all';
+  if(dataLoaded)drawType(t);
+ }
+}
+
+function drawCats(type){
+ var root=el(type+'-cats'),categories=cats[type],c,i;root.innerHTML='';
+ c=makeButton('TÜMÜ ('+lists[type].length+')','rowitem',function(){selectCategory(type,'all');});root.appendChild(c);
+ c=makeButton('♥ FAVORİLER','rowitem',function(){selectCategory(type,'fav');});root.appendChild(c);
+ for(i=0;i<categories.length;i++){(function(cat){var b=makeButton(cat.category_name||'Kategori','rowitem',function(){selectCategory(type,catID(cat));});root.appendChild(b);})(categories[i]);}
+}
+function filtered(type){
+ var all=lists[type],cat=choice[type],q=(el(type+'-search')||{value:''}).value.toLowerCase().replace(/^\s+|\s+$/g,''),out=[],i,x;
+ for(i=0;i<all.length;i++){x=all[i];if(!adultAuthorized(type,x))continue;if(cat==='fav'&&!hasFav(type,x))continue;if(cat!=='fav'&&cat!=='all'&&String(x.category_id||'')!==cat)continue;if(q&&titleOf(x).toLowerCase().indexOf(q)<0)continue;out.push(x);}
+ return out;
+}
+function drawType(type){
+ var all=filtered(type),root=el(type+'-list'),max=type==='live'?250:130,i;
+ root.innerHTML='';
+ var catsNode=el(type+'-cats'),b=catsNode.querySelectorAll('.rowitem');
+ for(i=0;i<b.length;i++){b[i].className='rowitem nav'+((choice[type]==='all'&&i===0)||(choice[type]==='fav'&&i===1)||(i>=2&&catID(cats[type][i-2])===choice[type])?' active':'');}
+ say(type+'-total',all.length+' içerik');
+ if(!all.length){emptyList(root,lists[type].length?'Seçilen bölümde içerik bulunamadı.':'İçerikler henüz alınamadı. Sunucu erişimini kontrol edin.');return;}
+ for(i=0;i<all.length&&i<max;i++){
+  (function(item){
+   if(type==='live'){
+    var node=makeButton((hasFav(type,item)?'♥ ':'')+titleOf(item),'rowitem',function(){playLive(item);});
+    node.setAttribute('data-stream-id',itemID('live',item));
+    root.appendChild(node);
+   }else{
+    var card=document.createElement('button');card.type='button';card.className='poster nav';
+    var src=safeImage(type==='movies'?(item.stream_icon||item.cover):(item.cover||item.stream_icon));
+    if(src){var image=document.createElement('img');image.src=src;image.alt='';image.onerror=function(){this.style.display='none';};card.appendChild(image);}
+    else {var noimg=document.createElement('div');noimg.className='noimg';noimg.textContent='▶';card.appendChild(noimg);}
+    var span=document.createElement('span');span.textContent=(hasFav(type,item)?'♥ ':'')+titleOf(item);card.appendChild(span);
+    card.onclick=function(){openDetail(type,item);};root.appendChild(card);
+   }
+  })(all[i]);
+ }
+ if(all.length>max){var more=document.createElement('div');more.className='empty';more.textContent='İlk '+max+' içerik gösteriliyor. Arama veya kategori kullanabilirsiniz.';root.appendChild(more);}
+}
+function drawAll(){var ts=['live','movies','series'];for(var i=0;i<ts.length;i++){drawCats(ts[i]);drawType(ts[i]);}}
+function movieBannerCategoryName(name){
+ // Turkish dotted I is sometimes lowercased as i + combining dot.
+ return String(name||'').toLowerCase().replace(/\u0307/g,'').replace(/ı/g,'i');
+}
+function isRestrictedBannerTitle(name){
+ return /(^|[\s\-])(adult|erotik|porno|porn|xxx|18\+|18 yaş|yetişkin)([\s\-]|$)/i.test(movieBannerCategoryName(name));
+}
+function initHeroSlider(){
+ if(heroTimer){clearInterval(heroTimer);heroTimer=null;}
+ heroMovies=[];heroIndex=0;
+ var categoryId='',i,c,list=lists.movies||[],categories=cats.movies||[],movie,art;
+ for(i=0;i<categories.length;i++){
+  c=categories[i];
+  if(movieBannerCategoryName(c.category_name).indexOf('vizyon')!==-1&&!isRestrictedBannerTitle(c.category_name)){
+   categoryId=String(c.category_id);break;
+  }
+ }
+ if(categoryId){
+  for(i=0;i<list.length;i++){
+   movie=list[i];
+   art=safeImage(movie.stream_icon||movie.cover);
+   if(String(movie.category_id)===categoryId&&art&&!isRestrictedBannerTitle(titleOf(movie))){
+    heroMovies.push(movie);
+    if(heroMovies.length===9)break;
+   }
+  }
+ }
+ if(heroMovies.length>1){
+  heroTimer=setInterval(function(){
+   if(screen!=='home')return; // Avoid poster rendering during video playback or menu browsing.
+   heroIndex=(heroIndex+1)%heroMovies.length;
+   showHeroSlide();
+  },8000);
+ }
+ showHeroSlide();
+}
+function showHeroSlide(){
+ var banner=el('hero-art'),frame=el('hero-art-frame'),hero=el('home').querySelector('.hero'),dots=el('hero-dots'),rail=el('hero-posters'),i,node,m,url,im;
+ rail.innerHTML='';dots.innerHTML='';
+ if(!heroMovies.length){hero.className='hero';frame.style.display='none';banner.removeAttribute('src');say('hero-head','');return;}
+ m=heroMovies[heroIndex];url=safeImage(m.backdrop_path&&m.backdrop_path[0]||m.stream_icon||m.cover);
+ hero.className='hero has-posters';frame.style.display='block';banner.alt=titleOf(m);banner.src=url;
+ say('hero-head',titleOf(m));
+ for(i=0;i<heroMovies.length;i++){
+  node=document.createElement('div');node.className='hero-poster'+(i===heroIndex?' on':'');
+  im=document.createElement('img');im.src=safeImage(heroMovies[i].stream_icon||heroMovies[i].cover);im.alt=titleOf(heroMovies[i]);node.appendChild(im);rail.appendChild(node);
+  node=document.createElement('span');node.className='hero-dot'+(i===heroIndex?' on':'');dots.appendChild(node);
+ }
+}
+function updateHero(){if(screen==='home')showHeroSlide();}
+
+function showSeason(season){
+ if(!seriesEpisodes)return;
+ var refocus=document.activeElement&&String(document.activeElement.className||'').indexOf('season-tab')>=0;
+ chosenSeason=String(season);
+ var keys=Object.keys(seriesEpisodes).sort(function(a,b){return Number(a)-Number(b);});
+ var tabs=el('detail-season-tabs'),root=el('detail-episodes'),i,j,episodes,b;
+ tabs.innerHTML='';root.innerHTML='';
+ for(i=0;i<keys.length;i++){
+  (function(key){
+   var tab=makeButton('SEZON '+key,'season-tab'+(key===chosenSeason?' active':''),function(){showSeason(key);});
+   tab.setAttribute('aria-pressed',key===chosenSeason?'true':'false');
+   tabs.appendChild(tab);
+  })(keys[i]);
+ }
+ episodes=seriesEpisodes[chosenSeason]||[];
+ if(!episodes.length){emptyList(root,'Bu sezonda bölüm bulunamadı.');return;}
+ for(j=0;j<episodes.length;j++){
+  (function(ep,number){
+   var label=ep.title||('Bölüm '+(ep.episode_num||number+1));
+   b=makeButton('▶ '+label,'episode-choice',function(){episode=ep;startVOD('series',ep);});
+   root.appendChild(b);
+  })(episodes[j],j);
+ }
+ root.scrollTop=0;
+ if(refocus){
+  var btns=tabs.querySelectorAll('.season-tab');
+  for(i=0;i<btns.length;i++)if(btns[i].getAttribute('aria-pressed')==='true'){
+   try{btns[i].focus();}catch(e){}break;
+  }
+ }
+}
+function openDetail(type,x){
+ if(!adultAuthorized(type,x)){
+  openPinPrompt('Yetişkin içeriği — PIN girin.',function(){
+   adultUnlocked[type]=String(x.category_id);choice[type]=String(x.category_id);drawType(type);openDetail(type,x);
+  });return;
+ }
+ lastType=type;selected=x;episode=null;seriesEpisodes=null;chosenSeason='';
+ el('detail').className=el('detail').className.replace(/\s*series-mode\b/g,'');
+ el('detail-series-browser').className=type==='series'?'':'hidden';
+ say('detail-heading',type==='movies'?'Film Ayrıntıları':'Dizi Ayrıntıları');
+ say('detail-title',titleOf(x));say('detail-desc',x.plot||x.description||'Açıklama bulunamadı.');
+ say('detail-info',(x.releaseDate||x.release_date||x.year||'')+'  '+(x.rating?'★ '+x.rating:''));
+ var src=safeImage(type==='movies'?(x.stream_icon||x.cover):x.cover);
+ if(src){el('detail-poster').src=src;el('detail-poster').style.display='block';}else el('detail-poster').style.display='none';
+ say('detail-fav',hasFav(type,x)?'♥ FAVORİDEN ÇIKAR':'♥ FAVORİ');
+ el('detail-play').style.display=type==='series'?'none':'inline-block';
+ el('detail-season-tabs').innerHTML='';
+ emptyList(el('detail-episodes'),type==='series'?'Bölümler getiriliyor...':'');
+ switchTo('detail');
+ if(type==='series')el('detail').className+=' series-mode';
+ if(type==='movies')xtream('get_vod_info','&vod_id='+encodeURIComponent(x.stream_id),function(err,r){
+  if(screen!=='detail'||selected!==x||err||!r)return;
+  var info=r.info||{};say('detail-desc',info.plot||x.plot||'Açıklama bulunamadı.');say('detail-info',(info.releaseDate||x.releaseDate||'')+'  '+(info.rating?'★ '+info.rating:''));
+ });
+ else xtream('get_series_info','&series_id='+encodeURIComponent(x.series_id),function(err,r){
+  if(screen!=='detail'||selected!==x)return;
+  var root=el('detail-episodes');
+  if(err||!r||!r.episodes){emptyList(root,'Bölüm bilgileri alınamadı.');return;}
+  var seasons=Object.keys(r.episodes).sort(function(a,b){return Number(a)-Number(b);});
+  if(r.info&&r.info.plot)say('detail-desc',r.info.plot);
+  if(!seasons.length){emptyList(root,'Sezon bilgileri bulunamadı.');return;}
+  seriesEpisodes=r.episodes;
+  showSeason(seasons[0]);
+ });
+}
+
+function sourceURL(type,x){
+ if(demoMode)return safeImage(x.demo_url);
+ if(!server||!username||!password)return '';
+ var ext=type==='live'?'m3u8':(x.container_extension||'mp4'),id=type==='series'?x.id:x.stream_id,section=type==='live'?'live':type==='movies'?'movie':'series';
+ if(!/^[a-z0-9]{1,6}$/i.test(String(ext)))ext='mp4';
+ if(!/^[a-zA-Z0-9_-]+$/.test(String(id)))return '';
+ return server+'/'+section+'/'+encodeURIComponent(username)+'/'+encodeURIComponent(password)+'/'+encodeURIComponent(id)+'.'+ext;
+}
+function loadJs(src,cb){
+ var existing=document.querySelector('script[data-vendor="'+src+'"]');
+ if(existing){if(existing.getAttribute('data-loaded')==='1')cb();else existing.addEventListener('load',cb);return;}
+ var s=document.createElement('script');s.src=src;s.setAttribute('data-vendor',src);
+ s.onload=function(){s.setAttribute('data-loaded','1');cb();};
+ s.onerror=function(){cb(new Error('Oynatıcı bileşeni yüklenemedi.'));};document.head.appendChild(s);
+}
+function startSource(video,url,label,isLive,fallback){
+ if(!url){toast('Geçerli yayın bağlantısı bulunamadı.');return;}
+ stopVideo();
+ say(isLive?'live-name':'play-hint',label+' · Yükleniyor...');
+ if(isLive){say('live-cover','Yayın yükleniyor...');el('live-cover').style.display='flex';}
+ var ext=String(url).split('?')[0].toLowerCase(),hls=/\.m3u8$/i.test(ext);
+ function play(){
+  try{var promise=video.play();if(promise&&promise.catch)promise.catch(function(){toast('Oynatmak için OK tuşuna basın.');});}
+  catch(e){toast('Video başlatılamadı.');}
+ }
+ function fail(msg){if(isLive){say('live-cover',msg);el('live-cover').style.display='flex';}
+  else {el('play-hint').style.display='block';say('play-hint',msg);}toast(msg);}
+ video.onplaying=function(){
+  if(isLive)el('live-cover').style.display='none';
+  else{el('play-hint').style.display='none';updateVodProgress();showVodControls();}
+ };
+ video.onerror=function(){
+  if(fallback&&url!==fallback){startSource(video,fallback,label,isLive,'');return;}
+  fail('Yayın oynatılamadı. Video biçimi, HTTPS, CORS ve TV desteğini kontrol edin.');
+ };
+ if(hls&&!video.canPlayType('application/vnd.apple.mpegurl')&&!video.canPlayType('application/x-mpegURL')){
+  loadJs('https://cdn.jsdelivr.net/npm/hls.js@1.4.12/dist/hls.min.js',function(err){
+   if(err||!window.Hls||!window.Hls.isSupported()){fail('Bu Vestel tarayıcısında HLS oynatma desteği bulunamadı.');return;}
+   try{playerHls=new window.Hls({enableWorker:false});playerHls.on(window.Hls.Events.ERROR,function(_event,d){if(d&&d.fatal)fail('HLS akışı çözümlenemedi.');});
+     playerHls.loadSource(url);playerHls.attachMedia(video);playerHls.on(window.Hls.Events.MANIFEST_PARSED,play);
+   }catch(e){fail('HLS başlatılamadı.');}
+  });return;
+ }
+ video.src=url;play();
+}
+function changeFullscreenChannel(direction){
+ if(!liveFullscreen||!currentLive)return;
+ // Respect the channel category and search currently selected in the TV list.
+ var available=filtered('live'),i=-1,k,target,next;
+ if(available.length===0)available=lists.live;
+ if(!available.length){toast('Kanal listesi boş.');return;}
+ for(k=0;k<available.length;k++){
+  if(itemID('live',available[k])===itemID('live',currentLive)){i=k;break;}
+ }
+ if(i<0){
+  available=lists.live;
+  for(k=0;k<available.length;k++){
+   if(itemID('live',available[k])===itemID('live',currentLive)){i=k;break;}
+  }
+ }
+ if(!available.length)return;
+ next=(i+direction+available.length)%available.length;
+ target=available[next];
+ if(!target||itemID('live',target)===itemID('live',currentLive))return;
+ // New channel needs a new stream; the fullscreen DOM layout stays in place.
+ currentLive=target;
+ say('live-name',titleOf(target));
+ var url=sourceURL('live',target),alt=url.replace(/\.m3u8$/i,'.ts');
+ startSource(el('live-video'),url,titleOf(target),true,alt!==url?alt:'');
+}
+function playLive(x){
+ if(!adultAuthorized('live',x)){
+  openPinPrompt('Yetişkin kanalı — PIN girin.',function(){
+   adultUnlocked.live=String(x.category_id);choice.live=String(x.category_id);drawType('live');playLive(x);
+  });return;
+ }
+ // Second OK on the same channel expands the existing video without
+ // calling stopVideo(), changing the source URL or seeking.
+ if(currentLive&&itemID('live',currentLive)===itemID('live',x)){
+   enterLiveFullscreen();
+   return;
+ }
+ exitLiveFullscreen();
+ currentLive=x;
+ say('live-name',titleOf(x));
+ var url=sourceURL('live',x),alt=url.replace(/\.m3u8$/i,'.ts');
+ startSource(el('live-video'),url,titleOf(x),true,alt!==url?alt:'');
+}
+
+/* Audio/subtitle options come exclusively from the currently opened Xtream stream. */
+function fmtVodTime(sec){
+ sec=Math.max(0,Math.floor(Number(sec)||0));
+ var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+ var p=function(n){return n<10?'0'+n:String(n);};
+ return h?h+':'+p(m)+':'+p(s):p(m)+':'+p(s);
+}
+function updateVodProgress(){
+ if(vodScrubActive)return;
+ var v=el('movie-video'),d=Number(v.duration),now=Number(v.currentTime)||0,r=el('play-progress');
+ var seekable=isFinite(d)&&d>0;
+ r.disabled=!seekable;r.value=seekable?Math.round(Math.max(0,Math.min(1,now/d))*1000):0;
+ say('play-time',fmtVodTime(now)+' / '+(seekable?fmtVodTime(d):'--:--'));
+}
+function updateVodPlayIcon(){
+ var v=el('movie-video'),playing=!v.paused&&!v.ended,b=el('play-toggle');
+ b.innerHTML=playing?'❚❚ <small>DURAKLAT</small>':'▶ <small>OYNAT</small>';
+ b.setAttribute('aria-label',playing?'Duraklat':'Oynat');
+}
+function showVodControls(){
+ if(screen!=='play-screen')return;
+ el('play-transport').className='';
+ if(playerHideTimer){clearTimeout(playerHideTimer);playerHideTimer=null;}
+ updateVodPlayIcon();updateVodProgress();
+ if(trackPanelOpen||vodScrubActive||el('movie-video').paused||el('movie-video').ended)return;
+ playerHideTimer=setTimeout(function(){
+  playerHideTimer=null;
+  if(screen==='play-screen'&&!trackPanelOpen&&!el('movie-video').paused){
+   el('play-transport').className='hidden';
+  }
+ },4800);
+}
+function resetVodControls(){
+ vodScrubActive=false;vodScrubTime=0;
+ if(playerHideTimer){clearTimeout(playerHideTimer);playerHideTimer=null;}
+ trackPanelOpen=false;
+ el('play-track-options').className='hidden';
+ el('play-track-list').innerHTML='';
+ el('play-transport').className='';
+}
+function seekVod(delta){
+ var v=el('movie-video'),d=Number(v.duration);
+ if(!isFinite(d)||d<=0){toast('Bu içerikte ileri/geri sarma desteklenmiyor.');showVodControls();return;}
+ try{v.currentTime=Math.max(0,Math.min(d,(Number(v.currentTime)||0)+delta));}
+ catch(e){toast('Bu yayında konum değiştirilemedi.');}
+ showVodControls();
+}
+/* Native range change events are not reliable on REGAL/OMI.  A TV remote
+   first selects a timestamp with LEFT/RIGHT, then OK commits the seek.
+   Never read the browser's unsolicited range value as the seek target. */
+function renderVodScrub(){
+ var d=Number(el('movie-video').duration),r=el('play-progress');
+ if(!isFinite(d)||d<=0)return;
+ vodScrubTime=Math.max(0,Math.min(Math.max(0,d-1),vodScrubTime));
+ r.value=Math.round(1000*vodScrubTime/d);
+ say('play-time',fmtVodTime(vodScrubTime)+' / '+fmtVodTime(d)+' • OK: GİT');
+}
+function beginVodScrub(){
+ var v=el('movie-video'),d=Number(v.duration);
+ if(!isFinite(d)||d<=0){toast('Bu filmde zaman çubuğu kullanılamıyor.');return;}
+ vodScrubActive=true;vodScrubTime=Number(v.currentTime)||0;
+ showVodControls();renderVodScrub();
+}
+function shiftVodScrub(delta){
+ if(!vodScrubActive)beginVodScrub();
+ if(!vodScrubActive)return;
+ vodScrubTime+=delta;
+ renderVodScrub();showVodControls();
+}
+function finishVodScrub(commit){
+ if(!vodScrubActive)return;
+ var v=el('movie-video'),d=Number(v.duration),target=vodScrubTime;
+ vodScrubActive=false;
+ if(commit&&isFinite(d)&&d>0){
+  target=Math.max(0,Math.min(Math.max(0,d-1),target));
+  try{v.currentTime=target;}catch(e){toast('Bu filmde belirtilen dakikaya gidilemedi.');}
+ }
+ updateVodProgress();showVodControls();
+}
+function selectVodPosition(){
+ /* Native slider onchange may report the end of the film even when
+    the user only pressed a direction key. Never seek here. */
+ if(vodScrubActive)renderVodScrub();else updateVodProgress();
+}
+function toggleVodPause(){
+ var v=el('movie-video');
+ try{if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){});}else v.pause();}
+ catch(e){toast('Oynatıcı komutu desteklenmiyor.');}
+ updateVodPlayIcon();showVodControls();
+}
+function closeVodTrackChoices(){
+ trackPanelOpen=false;el('play-track-options').className='hidden';
+ el('play-track-list').innerHTML='';showVodControls();
+}
+function vodTrackName(t,i){
+ return String((t&&(t.label||t.name||t.lang||t.language))||('Parça '+(i+1)));
+}
+function chooseVodTrack(kind){
+ if(screen!=='play-screen')return;
+ if(playerHideTimer){clearTimeout(playerHideTimer);playerHideTimer=null;}
+ var list=el('play-track-list'),v=el('movie-video'),options=[],i;
+ list.innerHTML='';
+ var isAudio=kind==='audio',heading=isAudio?'Ses Dili':'Altyazı';
+ say('play-track-heading',heading+' — Xtream yayını');
+ var hTracks=playerHls?(isAudio?playerHls.audioTracks:playerHls.subtitleTracks):null;
+ var hlsUse=!!(hTracks&&hTracks.length);
+ if(hlsUse){
+  for(i=0;i<hTracks.length;i++){
+   (function(index){
+    options.push({name:vodTrackName(hTracks[index],index),apply:function(){
+     try{
+      if(isAudio)playerHls.audioTrack=index;
+      else{playerHls.subtitleDisplay=true;playerHls.subtitleTrack=index;}
+     }catch(e){toast('TV bu medya parçasını seçemedi.');}
+    }});
+   })(i);
+  }
+ }else{
+  var tracks=isAudio?v.audioTracks:v.textTracks;
+  if(tracks&&tracks.length){
+   for(i=0;i<tracks.length;i++){
+    (function(index){
+     var track=tracks[index];
+     if(!isAudio&&track.kind&&track.kind!=='subtitles'&&track.kind!=='captions')return;
+     options.push({name:vodTrackName(track,index),apply:function(){
+      try{
+       var k;
+       if(isAudio){for(k=0;k<tracks.length;k++)tracks[k].enabled=(k===index);}
+       else{for(k=0;k<tracks.length;k++)tracks[k].mode=(k===index?'showing':'disabled');}
+      }catch(e){toast('TV bu medya parçasını seçemedi.');}
+     }});
+    })(i);
+   }
+  }
+ }
+ if(!isAudio){
+  options.unshift({name:'KAPALI',apply:function(){
+   try{
+    if(hlsUse){playerHls.subtitleTrack=-1;playerHls.subtitleDisplay=false;}
+    else if(v.textTracks){for(var k=0;k<v.textTracks.length;k++)v.textTracks[k].mode='disabled';}
+   }catch(e){}
+  }});
+ }
+ if(!options.length){toast('Bu Xtream içeriğinde seçilebilir '+heading.toLowerCase()+' parçası bulunamadı.');closeVodTrackChoices();return;}
+ if(!isAudio&&options.length===1)toast('Bu Xtream içeriğinde altyazı parçası yok.');
+ trackPanelOpen=true;el('play-transport').className='';el('play-track-options').className='';
+ for(i=0;i<options.length;i++){
+  (function(item){
+   var button=makeButton(item.name,'play-track-choice',function(){item.apply();closeVodTrackChoices();toast(heading+': '+item.name);});
+   list.appendChild(button);
+  })(options[i]);
+ }
+ try{var all=list.querySelectorAll('button');if(all.length)all[0].focus();}catch(e){}
+}
+
+function startVOD(type,x){
+ if(!authorized){toast('Please activate your device first.');return;}
+ var url=sourceURL(type,x);
+ switchTo('play-screen');
+ resetVodControls();
+ el('play-hint').style.display='block';
+ say('play-hint',titleOf(x));
+ updateVodProgress();updateVodPlayIcon();
+ startSource(el('movie-video'),url,titleOf(x),false,'');
+ showVodControls();
+ window.setTimeout(function(){if(screen==='play-screen')try{el('play-toggle').focus();}catch(e){}},70);
+}
+var reloadInProgress=false;
+function refresh(){
+ if(reloadInProgress)return;
+ if(demoMode){try{window.sessionStorage.setItem('kuki_foxxum_demo_v43','1');}catch(e){}}
+ reloadInProgress=true;
+ if(acceptedLegal())rememberLegal();
+ var button=el('setting-refresh');
+ if(button){button.disabled=true;button.textContent='GÜNCELLENİYOR...';}
+ say('settings-tip','Uygulama yeniden başlatılıyor. Lütfen ana ekranın tekrar açılmasını bekleyin.');
+ toast('KUKİ PLAYER güncel sürümü ve yayın listeleri yükleniyor...');
+ var path=window.location.pathname||'/kuki-player-vestel-foxxum/index-v41.html';
+ var stamp=new Date().getTime(),url=path+'?update='+stamp;
+ window.setTimeout(function(){
+  try{window.location.assign(url);}catch(e){try{window.location.href=url;}catch(e2){}}
+ },400);
+ // Some Vestel Web App Tester builds silently refuse same-page navigation.
+ // Retry with the native refresh operation, keeping persisted pairing data.
+ window.setTimeout(function(){
+  if(!reloadInProgress)return;
+  try{window.location.reload(true);}catch(e){}
+ },2800);
+ window.setTimeout(function(){
+  if(!reloadInProgress)return;
+  reloadInProgress=false;
+  if(button){button.disabled=false;button.textContent='Listeyi Yenile';}
+  say('settings-tip','Web App Tester yeniden yüklemeyi engellediyse aynı adresi bir kez yeniden açın.');
+  if(authorized)fetchCatalog();
+ },6500);
+}
+function logout(){
+ if(demoMode){leaveDemo();return;}
+ if(!validDevice(device)||busy)return;
+ if(!window.confirm('Bu cihazın hesabını kaldırıp yeni eşleştirme kodu oluşturulsun mu?'))return;
+ busy=true;
+ deviceCall('reset_pairing',{device_id:device.device_id,device_token:device.device_token},function(err,d){
+  busy=false;
+  if(err){toast('Hesaptan çıkış başarısız: '+err);return;}
+  clearSession();stopVideo();switchTo('pair');say('pair-code','------');
+  if(!/^[0-9]{6}$/.test(String(d.activation_code||''))){say('pair-status','Checking new code...');beginPair();return;}
+  device.activation_code=String(d.activation_code);device.savedCode=device.activation_code;
+  persistIdentity(device,function(saved){say('pair-code',device.activation_code);say('pair-status',saved?'Waiting for activation...':'Device storage could not save the code.');});
+ });
+}
+
+function legalUpdate(){var area=el('legal-text');var end=area.scrollTop+area.clientHeight>=area.scrollHeight-12;el('legal-accept').disabled=!end;say('legal-status',end?'Read and accept to continue. / Kabul ederek devam edin.':'Press DOWN to read the full notice. / Aşağı tuşuyla metni okuyun.');}
+
+function showExitDialog(){
+ if(screen!=='home'||exitDialogOpen)return;
+ exitDialogOpen=true;exitBusy=false;exitBeforeFocus=document.activeElement;
+ say('exit-feedback','');
+ el('exit-dialog').className='';
+ try{el('exit-no').focus();}catch(e){}
+}
+function dismissExitDialog(){
+ if(!exitDialogOpen)return;
+ exitDialogOpen=false;exitBusy=false;
+ el('exit-dialog').className='hidden';
+ say('exit-feedback','');
+ try{if(exitBeforeFocus&&exitBeforeFocus.focus)exitBeforeFocus.focus();else focusFirst();}catch(e){}
+ exitBeforeFocus=null;
+}
+function confirmExit(){
+ if(!exitDialogOpen||exitBusy)return;
+ rememberLegal();
+ exitBusy=true;
+ say('exit-feedback','Uygulamadan çıkılıyor...');
+ // Native method is part of Smart TV Alliance. Web App Tester may not expose it.
+ try{
+  if(window.SmartTvA_API&&typeof window.SmartTvA_API.exit==='function'){
+   window.SmartTvA_API.exit();
+  }
+ }catch(e){}
+ try{window.close();}catch(e){}
+ window.setTimeout(function(){
+  if(!exitDialogOpen)return;
+  if(document.visibilityState==='hidden')return;
+  try{
+   if(window.history&&window.history.length>1){
+    // This branch runs ONLY after the user explicitly chose EVET.
+    // New history guards may add many internal entries; -2 would
+    // merely return to a menu, not exit the Web App Tester.
+    window.history.go(-999);
+    return;
+   }
+  }catch(e){}
+  say('exit-feedback','Otomatik çıkış TV tarafından engellendi. Kumandanın EXIT veya HOME tuşuyla çıkabilirsiniz.');
+  exitBusy=false;
+ },650);
+}
+
+
+/* Legacy REGAL/Foxxum remote Back is sometimes a browser-history operation.
+   Capture both keydown AND keypress, and protect the one-page TV app with a
+   single same-URL history entry when this browser supports pushState. */
+function isRemoteBack(e){
+ if(!e)return false;
+ var k=e.keyCode||e.which||0, n=String(e.key||'').toLowerCase(), vk=null,vkAlt=null;
+ try{if(typeof window.VK_BACK==='number')vk=window.VK_BACK;}catch(err){}
+ try{if(window.KeyEvent&&typeof window.KeyEvent.VK_BACK==='number')vkAlt=window.KeyEvent.VK_BACK;}catch(err){}
+ return k===8||k===27||k===461||k===10009||k===166||k===vk||k===vkAlt||
+   n==='back'||n==='backspace'||n==='browserback'||n==='goback'||n==='escape';
+}
+function consumeRemoteEvent(e){
+ if(!e)return;
+ try{if(e.preventDefault)e.preventDefault();}catch(err){}
+ try{if(e.stopPropagation)e.stopPropagation();}catch(err){}
+ try{if(e.stopImmediatePropagation)e.stopImmediatePropagation();}catch(err){}
+ try{e.returnValue=false;e.cancelBubble=true;}catch(err){}
+}
+function appBack(){
+ if(pinDialogOpen){closePinPrompt();return;}
+ if(screen==='play-screen'&&vodScrubActive){finishVodScrub(false);return;}
+ if(exitDialogOpen){dismissExitDialog();return;}
+ if(liveFullscreen){exitLiveFullscreen();return;}
+ if(screen==='play-screen'){resetVodControls();switchTo('detail');return;}
+ if(screen==='detail'){switchTo(lastType);return;}
+ if(screen==='live'||screen==='movies'||screen==='series'||screen==='settings'){
+  switchTo('home');return;
+ }
+ if(screen==='home'){showExitDialog();}
+}
+function receiveRemoteBack(e){
+ if(!isRemoteBack(e))return;
+ consumeRemoteEvent(e);
+ if(e.type==='keyup')return false;
+ var now=new Date().getTime();
+ if(now-remoteBackAt>1000){
+  remoteBackAt=now;
+  appBack();
+ }
+ return false;
+}
+function guardBrowserHistory(){
+ try{
+  if(!window.history||typeof window.history.pushState!=='function')return;
+  var state=window.history.state;
+  var sameUrl=window.location.pathname+window.location.search+window.location.hash;
+  // A fresh guard on transitions protects even when the TV firmware
+  // handles Back as a native history action rather than a keypress.
+  window.history.pushState({kukiBackGuard:'yes',kukiRoute:screen},'',sameUrl);
+  remoteBackGuard=true;
+ }catch(err){remoteBackGuard=false;}
+}
+function browserBackEvent(){
+ // A confirmed Yes may deliberately exit via the TV/browser history.
+ if(exitBusy&&exitDialogOpen)return;
+ var now=new Date().getTime();
+ // Some TVs dispatch both a key event and the native history operation
+ // for one press. Never navigate twice for the same physical button.
+ if(now-remoteBackAt>1200){
+  remoteBackAt=now;
+  appBack();
+ }
+ guardBrowserHistory();
+}
+
+function onKey(e){
+ e=e||window.event;
+ var key=e.keyCode||e.which;
+ if(pinDialogOpen){
+  if(isRemoteBack(e))return receiveRemoteBack(e);
+  var digit=-1;
+  if(key>=48&&key<=57)digit=key-48;
+  else if(key>=96&&key<=105)digit=key-96;
+  if(digit>=0)inputPinDigit(String(digit));
+  else if(key===37||key===38||key===39||key===40)movePinFocus(key);
+  else if(key===13){
+   var pinTarget=document.activeElement;
+   if(pinTarget&&pinTarget.click&&el('pin-dialog').contains(pinTarget))pinTarget.click();
+  }
+  consumeRemoteEvent(e);return false;
+ }
+ if(isRemoteBack(e)){return receiveRemoteBack(e);}
+ if(exitDialogOpen){
+  if(key===8||key===27||key===461||key===10009||key===166){
+   dismissExitDialog();
+  }else if(key===37||key===38||key===39||key===40){
+   try{(document.activeElement===el('exit-no')?el('exit-yes'):el('exit-no')).focus();}catch(er){}
+  }else if(key===13){
+   if(document.activeElement===el('exit-yes'))confirmExit();
+   else dismissExitDialog();
+  }
+  if(e.preventDefault)e.preventDefault();
+  if(e.stopPropagation)e.stopPropagation();
+  return false;
+ }
+ if(screen==='legal'){
+  if(key===40||key===34){el('legal-text').scrollTop+=100;legalUpdate();if(!el('legal-accept').disabled)el('legal-accept').focus();}
+  else if(key===38||key===33){el('legal-text').scrollTop-=95;legalUpdate();}
+  else if(key===13&&!el('legal-accept').disabled){el('legal-accept').click();}
+  else return;
+  if(e.preventDefault)e.preventDefault();return false;
+ }
+ if(liveFullscreen){
+  // Vestel program +/- variants, browser PageUp/PageDown,
+  // generic Smart TV CH+/CH-, plus arrow up/down as a fallback.
+  var keyName=String(e.key||'').toLowerCase();
+  var channelUp=(key===427||key===1032||key===33||key===38||
+    keyName==='channelup'||keyName==='pageup');
+  var channelDown=(key===428||key===1033||key===34||key===40||
+    keyName==='channeldown'||keyName==='pagedown');
+  if(channelUp||channelDown){
+   changeFullscreenChannel(channelUp?1:-1);
+   if(e.preventDefault)e.preventDefault();
+   if(e.stopPropagation)e.stopPropagation();
+   return false;
+  }
+  if(key===8||key===27||key===461||key===10009||key===166){
+   exitLiveFullscreen();if(e.preventDefault)e.preventDefault();return false;
+  }
+  if(key===13||key===37||key===39){if(e.preventDefault)e.preventDefault();return false;}
+ }
+ /* Back navigation is handled before screen-specific keys and in capture phase. */
+ if(screen==='play-screen'){
+  var hiddenControls=el('play-transport').className==='hidden';
+  var scrubFocused=document.activeElement===el('play-progress');
+  if(key===415||key===19){toggleVodPause();}
+  else if(key===412){seekVod(-10);}
+  else if(key===417){seekVod(10);}
+  else if((key===37||key===38||key===39||key===40)&&hiddenControls){
+   showVodControls();try{el('play-toggle').focus();}catch(er){}
+  }
+  else if(scrubFocused&&(key===37||key===39)){
+   shiftVodScrub(key===37?-60:60);
+  }
+  else if(key===37||key===38||key===39||key===40){
+   if(vodScrubActive)finishVodScrub(false);
+   showVodControls();directional(key);
+  }
+  else if(key===13){
+   if(hiddenControls){showVodControls();try{el('play-toggle').focus();}catch(er){}}
+   else if(scrubFocused){
+    if(vodScrubActive)finishVodScrub(true);else beginVodScrub();
+   }
+   else if(document.activeElement&&document.activeElement.tagName==='BUTTON'&&document.activeElement.click){
+    document.activeElement.click();showVodControls();
+   }else toggleVodPause();
+  }else return;
+  if(e.preventDefault)e.preventDefault();return false;
+ }
+ if((key===37||key===38||key===39||key===40)&&screen!=='play-screen'){
+  if(document.activeElement&&document.activeElement.tagName==='INPUT'&&key===37)return;
+  directional(key);if(e.preventDefault)e.preventDefault();return false;
+ }
+ if(key===403){var x=screen==='live'?currentLive:screen==='detail'?selected:null,t=screen==='live'?'live':lastType;if(x&&t)toggleFav(t,x);return;}
+ if(key===13&&screen==='settings'&&document.activeElement===el('setting-refresh')){
+  refresh();if(e.preventDefault)e.preventDefault();return false;
+ }
+ if(key===13&&document.activeElement&&document.activeElement.click&&document.activeElement.tagName!=='INPUT'){
+   document.activeElement.click();if(e.preventDefault)e.preventDefault();return false;
+ }
+}
+function installHandlers(){
+ var go=document.querySelectorAll('[data-go]'),i;
+ for(i=0;i<go.length;i++)go[i].onclick=function(){var id=this.getAttribute('data-go');switchTo(id);if((id==='live'||id==='movies'||id==='series')&&!dataLoaded&&authorized&&!loading)fetchCatalog();};
+ el('legal-text').onscroll=legalUpdate;
+ el('legal-accept').onclick=function(){if(this.disabled)return;rememberLegal();switchTo('pair');beginPair();};
+ el('pair-retry').onclick=function(){if(busy)return;attempted=false;repaired=false;beginPair();};
+ el('pair-demo').onclick=enterDemo;
+ el('home-refresh').onclick=refresh;
+ setInterval(function(){if(screen==='pair'&&!busy&&!demoMode&&document.hidden!==true&&(!attempted||device))beginPair();},5000);
+ el('live-search').oninput=function(){drawType('live');};
+ el('movies-search').oninput=function(){drawType('movies');};
+ el('series-search').oninput=function(){drawType('series');};
+ el('detail-back').onclick=function(){switchTo(lastType);};
+ el('detail-play').onclick=function(){if(selected)startVOD('movies',selected);};
+ el('detail-fav').onclick=function(){if(selected){toggleFav(lastType,selected);say('detail-fav',hasFav(lastType,selected)?'♥ FAVORİDEN ÇIKAR':'♥ FAVORİ');}};
+ el('exit-yes').onclick=confirmExit;
+ el('exit-no').onclick=dismissExitDialog;
+ el('play-stop').onclick=function(){resetVodControls();switchTo('detail');};
+ el('play-toggle').onclick=toggleVodPause;
+ el('play-rewind').onclick=function(){seekVod(-10);};
+ el('play-forward').onclick=function(){seekVod(10);};
+ el('play-audio').onclick=function(){chooseVodTrack('audio');};
+ el('play-subtitle').onclick=function(){chooseVodTrack('subtitle');};
+ el('play-progress').onchange=selectVodPosition;
+ el('play-progress').oninput=selectVodPosition;
+ el('play-progress').onfocus=showVodControls;
+ el('play-progress').onblur=function(){if(vodScrubActive)finishVodScrub(false);};
+ el('play-screen').onmousemove=showVodControls;
+ el('movie-video').onpause=function(){updateVodPlayIcon();showVodControls();};
+ el('movie-video').onplay=function(){updateVodPlayIcon();showVodControls();};
+ el('movie-video').onended=showVodControls;
+ el('movie-video').onloadedmetadata=updateVodProgress;
+ el('setting-refresh').onclick=refresh;
+ if(el('setting-refresh').addEventListener){
+  el('setting-refresh').addEventListener('click',refresh,false);
+ }
+ var pinKeys=el('pin-dialog').querySelectorAll('[data-pin-digit]'),pinI;
+ for(pinI=0;pinI<pinKeys.length;pinI++){
+  pinKeys[pinI].onclick=function(){inputPinDigit(this.getAttribute('data-pin-digit'));};
+ }
+ el('pin-delete').onclick=deletePinDigit;
+ el('pin-cancel').onclick=closePinPrompt;
+ el('setting-exit').onclick=logout;
+ el('setting-pin').onclick=function(){
+  if(parentActive()){
+   openPinPrompt('Ebeveyn kontrolünü kapatmak için 4 haneli PIN girin.',function(){
+    save('kuki_vestel_parental_v1','off');say('parent-label','Kapalı');
+    resetAdultView();toast('Ebeveyn kontrolü kapatıldı.');
+   });
+  }else{
+   save('kuki_vestel_parental_v1','on');say('parent-label','Açık');
+   resetAdultView();toast('Ebeveyn kontrolü açıldı. PIN: 0000');
+  }
+ };
+ el('setting-lang').onclick=function(){toast('KUKİ PLAYER arayüz dili: Türkçe');};
+ el('setting-player').onclick=function(){toast('Vestel oynatıcı: HTML5 video / desteklenirse HLS.js.');};
+ el('setting-sub').onclick=function(){toast('Altyazı seçimi, desteklenen medya akışında TV tarayıcısı üzerinden yapılır.');};
+ document.onkeydown=onKey;
+ if(window.addEventListener){
+  window.addEventListener('keydown',receiveRemoteBack,true);
+  window.addEventListener('keypress',receiveRemoteBack,true);
+  window.addEventListener('keyup',receiveRemoteBack,true);
+  window.addEventListener('popstate',browserBackEvent,false);
+ }
+ if(document.addEventListener){
+  document.addEventListener('keypress',receiveRemoteBack,true);
+  document.addEventListener('keydown',receiveRemoteBack,true);
+ }
+ window.onkeypress=function(e){if(isRemoteBack(e))return receiveRemoteBack(e);};
+ document.onkeypress=function(e){if(isRemoteBack(e))return receiveRemoteBack(e);};
+ guardBrowserHistory();
+ el('movie-video').ontimeupdate=updateVodProgress;
+ setInterval(function(){if(screen==='home')tickClock();},60000);
+ // Update last_seen_at while TV app runs; only token-authenticated requests are accepted.
+ // No re-registration, no pairing code renewal, no changes to playback credentials.
+ setInterval(function(){
+  if(!authorized||demoMode||!validDevice(device)||busy||document.hidden===true)return;
+  var gen=sessionGeneration;deviceCall('check_activation',{device_id:device.device_id,device_token:device.device_token},function(err,d){if(gen!==sessionGeneration||demoMode||busy)return;if((err&&(d.code==='DEVICE_DELETED'||err.indexOf('Cihaz kaydı silinmiş')>=0))||(!err&&d.activation==='pending')){clearSession();switchTo('pair');if(err)repairDeleted();else beginPair();}});
+ },600000);
+}
+function boot(){
+ installHandlers();say('parent-label',parentActive()?'Açık':'Kapalı');device=loadDevice();
+ // An established paired device has already traversed legal acceptance.
+ // Restore the marker without risking a repeated disclaimer.
+ if(device&&validDevice(device))rememberLegal();
+ if(acceptedLegal()){rememberLegal();var resumeDemo=false;try{resumeDemo=window.sessionStorage.getItem('kuki_foxxum_demo_v43')==='1';}catch(e){}if(resumeDemo){enterDemo();return;}switchTo('pair');if(device&&device.activation_code)say('pair-code',device.activation_code);beginPair();}
+ else{switchTo('legal');el('legal-text').focus();legalUpdate();}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+})(window,document);
