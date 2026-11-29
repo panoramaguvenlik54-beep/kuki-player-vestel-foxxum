@@ -293,7 +293,8 @@ function enterDemo(){
  cats.movies=[{category_id:'demo-movies',category_name:'Vizyondaki Filmler'}];
  cats.series=[{category_id:'demo-series',category_name:'Demo series'}];
  for(i=0;i<files.length;i++){lists.movies.push({stream_id:'demo-movie-'+i,category_id:'demo-movies',name:titles[i],stream_icon:base+'images/'+files[i]+'.jpg',demo_url:base+files[i]+'.mp4',plot:'Open movie by Blender Studio.'});}
- lists.live=[{stream_id:'demo-live-1',category_id:'demo-live',name:'HLS Test Stream',demo_url:'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8'},{stream_id:'demo-live-2',category_id:'demo-live',name:'Video Test Stream',demo_url:base+'BigBuckBunny.mp4'}];
+ lists.movies.push({stream_id:'demo-movie-flower-mp4',category_id:'demo-movies',name:'Flower - MP4 Test',demo_url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',plot:'CC0 sample video from MDN. MP4 playback compatibility test.'});
+ lists.live=[{stream_id:'demo-live-1',category_id:'demo-live',name:'HLS Test Stream',demo_url:'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8'},{stream_id:'demo-live-2',category_id:'demo-live',name:'Video Test Stream (MP4)',demo_url:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'}];
  lists.series=[{series_id:'demo-series-1',category_id:'demo-series',name:'Open Movie Collection',cover:base+'images/Sintel.jpg',plot:'Open movie playback test collection.'}];
  switchTo('loading');resetLoad();setTimeout(function(){if(screen!=='loading'||!demoMode)return;loadState('live',true);loadState('movies',true);loadState('series',true);initHeroSlider();switchTo('home');},120);
 }
