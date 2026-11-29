@@ -159,20 +159,20 @@ function stopVideo(){
  if(playerTs){try{playerTs.destroy();}catch(e){}playerTs=null;}
  for(i=0;i<vids.length;i++)if(vids[i]){try{vids[i].pause();vids[i].removeAttribute('src');vids[i].load();}catch(e){}}
 }
-function requestJSON(url,payload,callback){
- var xhr,done=false,tid;
+function requestJSON(url,payload,callback,timeoutMs){
+ var xhr,done=false,tid,limit=timeoutMs||14000;
  function finish(err,data){if(done)return;done=true;if(tid)clearTimeout(tid);callback(err,data);}
  try{
-  xhr=new XMLHttpRequest();xhr.open(payload?'POST':'GET',url,true);try{xhr.timeout=14000;}catch(e){}
+  xhr=new XMLHttpRequest();xhr.open(payload?'POST':'GET',url,true);try{xhr.timeout=limit;}catch(e){}
   if(payload)xhr.setRequestHeader('Content-Type','application/json');
   xhr.onload=function(){var dat=null,s=xhr.status||0;
     try{dat=JSON.parse(xhr.responseText||'{}');}catch(e){return finish('Sunucu yanıtı okunamadı (HTTP '+s+').');}
-    if(s<200||s>=300)return finish(dat.message||('HTTP '+s),dat);finish(null,dat);
+    if(s<200||s>=300)return finish((dat&&dat.message)||('HTTP '+s),dat||{});finish(null,dat);
   };
   xhr.onreadystatechange=function(){if(xhr.readyState===4)setTimeout(function(){if(!done&&xhr.status)xhr.onload();},180);};
   xhr.onerror=function(){finish('Ağ erişimi reddedildi. HTTPS/CORS ayarlarını kontrol edin.');};
   xhr.ontimeout=function(){finish('Sunucu yanıtı zaman aşımına uğradı.');};
-  tid=setTimeout(function(){if(!done){try{xhr.abort();}catch(e){}finish('Sunucudan zamanında yanıt alınamadı.');}},16000);
+  tid=setTimeout(function(){if(!done){finish('Sunucudan zamanında yanıt alınamadı.');try{xhr.abort();}catch(e){}}},limit+2000);
   xhr.send(payload?JSON.stringify(payload):null);
  }catch(e){finish('TV tarayıcısı bağlantıyı başlatamadı.');}
 }
@@ -197,7 +197,7 @@ function deviceCall(action,extra,cb){
  });
 }
 function clearSession(){
- playItem=null;sessionGeneration++;authorized=false;demoMode=false;server='';username='';password='';accountExpiry='';loading=false;dataLoaded=false;
+ catalogAttempt=null;playItem=null;sessionGeneration++;authorized=false;demoMode=false;server='';username='';password='';accountExpiry='';loading=false;dataLoaded=false;
  lists={live:[],movies:[],series:[]};cats={live:[],movies:[],series:[]};
  choice={live:'all',movies:'all',series:'all'};cache={};selected=null;episode=null;currentLive=null;
  if(heroTimer){clearInterval(heroTimer);heroTimer=null;}heroMovies=[];heroIndex=0;
@@ -301,7 +301,26 @@ function apiBase(){return server+'/player_api.php?username='+encodeURIComponent(
 function xtream(action,extra,cb){if(demoMode){if(action==='get_series_info'){var eps=[],i;for(i=0;i<lists.movies.length;i++)eps.push({id:'demo-ep-'+i,title:lists.movies[i].name,episode_num:i+1,demo_url:lists.movies[i].demo_url});cb(null,{episodes:{'1':eps}});}else cb(null,{info:{plot:'Open movie playback test.'}});return;}requestJSON(apiBase()+'&action='+encodeURIComponent(action)+(extra||''),null,cb);}
 function resetLoad(){var a=['live','movies','series'];for(var i=0;i<a.length;i++){say('load-'+a[i],'…');el('bar-'+a[i]).style.width='35%';el('load-'+a[i]).className='load-state';}say('load-message','İçerikler hazırlanıyor...');el('load-retry').className='action nav hidden';}
 function loadState(t,ok){say('load-'+t,ok?'✓':'!');el('load-'+t).className='load-state '+(ok?'done':'failed');el('bar-'+t).style.width=ok?'100%':'35%';}
-function fetchCatalog(){if(!authorized||loading)return;var gen=sessionGeneration;loading=true;dataLoaded=false;switchTo('loading');resetLoad();var groups=[['live','get_live_categories','get_live_streams'],['movies','get_vod_categories','get_vod_streams'],['series','get_series_categories','get_series']],pending=3,failed=0;function group(g){var t=g[0],results=[],remaining=2;function done(i,err,dat){if(gen!==sessionGeneration)return;results[i]=!err&&Array.isArray(dat)?dat:null;if(--remaining)return;var ok=!!(results[0]&&results[1]);loadState(t,ok);if(ok){cats[t]=results[0];lists[t]=results[1];}else failed++;if(--pending)return;loading=false;if(failed){say('load-message','İçerik yüklenemedi. Tekrar deneyin.');el('load-retry').className='action nav';el('load-retry').focus();return;}dataLoaded=true;initHeroSlider();switchTo('home');}xtream(g[1],'',function(e,d){done(0,e,d);});xtream(g[2],'',function(e,d){done(1,e,d);});}for(var i=0;i<groups.length;i++)group(groups[i]);}
+var catalogAttempt=null;
+function catalogRows(data){if(Array.isArray(data))return data;if(!data||typeof data!=='object')return null;var keys=Object.keys(data),out=[],i;if(!keys.length)return null;for(i=0;i<keys.length;i++){if(!/^\d+$/.test(keys[i])||!data[keys[i]]||typeof data[keys[i]]!=='object')return null;out.push(data[keys[i]]);}return out;}
+function catalogError(err,dat){if(!err)return 'Invalid list response';if(/zaman|timeout/i.test(err))return 'Timeout';var h=String(err).match(/HTTP\s+\d{3}/i);if(h)return h[0];if(/okunamadı/i.test(err))return 'Invalid JSON';if(/ağ|erişim|bağlantı/i.test(err))return 'Network / CORS';return 'Server error';}
+function fetchCatalog(){
+ if(!authorized||loading)return;
+ var gen=sessionGeneration;loading=true;dataLoaded=false;switchTo('loading');resetLoad();
+ var groups=[['live','get_live_categories','get_live_streams'],['movies','get_vod_categories','get_vod_streams'],['series','get_series_categories','get_series']];
+ if(!catalogAttempt||catalogAttempt.gen!==gen)catalogAttempt={gen:gen,results:{},errors:{}};
+ var state=catalogAttempt,index=0;
+ function valid(){return gen===sessionGeneration&&screen==='loading'&&authorized;}
+ function request(action,cb){if(state.results.hasOwnProperty(action)){cb(state.results[action]);return;}requestJSON(apiBase()+'&action='+encodeURIComponent(action),null,function(err,dat){if(!valid())return;var rows=err?null:catalogRows(dat);if(rows!==null){state.results[action]=rows;delete state.errors[action];}else state.errors[action]=catalogError(err,dat);cb(rows);},90000);}
+ function next(){if(!valid())return;if(index>=groups.length){loading=false;var failed=[],i,g;for(i=0;i<groups.length;i++){g=groups[i];if(!state.results.hasOwnProperty(g[1])||!state.results.hasOwnProperty(g[2]))failed.push(g[0]+': '+(state.errors[g[1]]||state.errors[g[2]]||'Server error'));}
+ if(failed.length){say('load-message',tr('İçerik yüklenemedi. Tekrar deneyin.')+' — '+failed.join(' / '));el('load-retry').className='action nav';el('load-retry').focus();return;}
+ dataLoaded=true;catalogAttempt=null;initHeroSlider();switchTo('home');return;}
+ var g=groups[index++],t=g[0];if(state.results.hasOwnProperty(g[1])&&state.results.hasOwnProperty(g[2])){cats[t]=state.results[g[1]];lists[t]=state.results[g[2]];loadState(t,true);next();return;}
+ say('load-'+t,'…');el('bar-'+t).style.width='35%';
+ request(g[1],function(categories){if(!valid())return;if(categories!==null)el('bar-'+t).style.width='55%';request(g[2],function(items){if(!valid())return;var ok=categories!==null&&items!==null;if(ok){cats[t]=categories;lists[t]=items;}loadState(t,ok);setTimeout(next,30);});});
+ }
+ next();
+}
 function catID(obj){return String(obj.category_id==null?'':obj.category_id);}
 function itemID(type,x){return String(type==='series'?x.series_id:x.stream_id);}
 function titleOf(x){return String(x.name||x.title||'İsimsiz');}
